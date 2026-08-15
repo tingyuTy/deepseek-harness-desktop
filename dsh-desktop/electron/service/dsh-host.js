@@ -55,17 +55,22 @@ class DshHost extends EventEmitter {
 
     // A Finder/Dock-launched macOS app gets a minimal PATH, so bare `node` /
     // `pnpm` / `dsh` are not on it. Recover the user's real environment from a
-    // login shell once, then spawn the resolved binary and hand the full PATH
-    // to the child (so the harness's own bash subprocesses also resolve tools).
+    // login shell once, then hand the full PATH to the child (so the harness's
+    // own bash subprocesses also resolve tools).
     const probe = this._probe ?? (this._probe = probeLoginShell([
       process.env.SHELL, '/bin/zsh', '/bin/bash',
     ]))
     if (probe) {
       this.log(`[dsh-desktop] login shell ${probe.shell} → node=${probe.node ?? '(not found)'}`)
     }
-    const argv0 = resolveArgv0(command[0], probe)
+    // The bundled harness (方案②) runs on Electron's own Node via
+    // ELECTRON_RUN_AS_NODE=1, so NO system Node is required — true 开箱即用.
+    // Electron 39 bundles Node 22.22.1, which satisfies the harness's ^22.19.
+    const isBundled = this.config.launchKind === 'bundled'
+    const argv0 = isBundled ? process.execPath : resolveArgv0(command[0], probe)
     const args = [...command.slice(1), '--port', String(this.config.port)]
     const childEnv = { ...process.env }
+    if (isBundled) childEnv.ELECTRON_RUN_AS_NODE = '1'
     if (probe && probe.path) {
       childEnv.PATH = probe.path + (process.env.PATH ? path.delimiter + process.env.PATH : '')
     }

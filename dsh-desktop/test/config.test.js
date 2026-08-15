@@ -2,20 +2,20 @@
 
 const { test } = require('node:test')
 const assert = require('node:assert')
-const { loadConfig, resolveLaunch } = require('../electron/service/dsh-config.js')
+const { loadConfig, resolveLaunch, bundledDshCommand } = require('../electron/service/dsh-config.js')
 
-test('resolveLaunch prefers the built binary', () => {
+test('resolveLaunch prefers the built binary (with --expose-internals)', () => {
   const exists = p => p.endsWith('apps/cli/lib/bin.js') || p.endsWith('package.json')
   const result = resolveLaunch({ harnessDir: '/h', exists })
   assert.strictEqual(result.kind, 'built')
-  assert.deepStrictEqual(result.command, ['node', '/h/apps/cli/lib/bin.js', 'web'])
+  assert.deepStrictEqual(result.command, ['node', '--expose-internals', '/h/apps/cli/lib/bin.js', 'web'])
 })
 
-test('resolveLaunch falls back to source via pnpm when only package.json exists', () => {
+test('resolveLaunch falls back to source via tsx when only package.json exists', () => {
   const exists = p => p.endsWith('package.json')
   const result = resolveLaunch({ harnessDir: '/h', exists })
   assert.strictEqual(result.kind, 'source')
-  assert.deepStrictEqual(result.command, ['pnpm', '-C', '/h', 'dsh', 'web'])
+  assert.deepStrictEqual(result.command, ['node', '--expose-internals', '--import', 'tsx/esm', '/h/apps/cli/src/bin.ts', 'web'])
 })
 
 test('resolveLaunch falls back to a PATH dsh when no harness dir is present', () => {
@@ -71,4 +71,46 @@ test('loadConfig falls back to the home directory for cwd when running inside ap
   })
   assert.strictEqual(cfg.cwd, '/Users/test')
   assert.strictEqual(cfg.launchKind, 'system')
+})
+
+test('bundledDshCommand finds the bundled CLI under resourcesPath', () => {
+  const saved = process.resourcesPath
+  try {
+    process.resourcesPath = '/App/DeepSeek Harness.app/Contents/Resources'
+    const exists = p => p.endsWith('extraResources/dsh/node_modules/@deepseek-ai/dsh/lib/bin.js')
+    const bundled = bundledDshCommand(exists)
+    assert.strictEqual(bundled.kind, 'bundled')
+    assert.deepStrictEqual(bundled.command, [
+      'node',
+      '--expose-internals',
+      '/App/DeepSeek Harness.app/Contents/Resources/extraResources/dsh/node_modules/@deepseek-ai/dsh/lib/bin.js',
+      'web',
+    ])
+  } finally {
+    if (saved === undefined) delete process.resourcesPath
+    else process.resourcesPath = saved
+  }
+})
+
+test('loadConfig prefers the bundled CLI when present over the sibling harness', () => {
+  const saved = process.resourcesPath
+  try {
+    process.resourcesPath = '/App/Resources'
+    const exists = p => p.endsWith('extraResources/dsh/node_modules/@deepseek-ai/dsh/lib/bin.js')
+    const cfg = loadConfig({
+      env: {},
+      homeDir: '/Users/t',
+      platform: 'darwin',
+      appRoot: '/a',
+      exists,
+      readFile: () => '',
+    })
+    assert.strictEqual(cfg.launchKind, 'bundled')
+    assert.strictEqual(cfg.command[0], 'node')
+    assert.strictEqual(cfg.command[1], '--expose-internals')
+    assert.ok(cfg.command[2].endsWith('lib/bin.js'))
+  } finally {
+    if (saved === undefined) delete process.resourcesPath
+    else process.resourcesPath = saved
+  }
 })

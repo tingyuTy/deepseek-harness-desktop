@@ -58,13 +58,41 @@ function configDir({ env, homeDir, platform }) {
 function resolveLaunch({ harnessDir, exists, node = 'node', pnpm = 'pnpm', dsh = 'dsh' }) {
   const builtBin = path.join(harnessDir, 'apps', 'cli', 'lib', 'bin.js')
   if (exists(builtBin)) {
-    return { kind: 'built', command: [node, builtBin, 'web'] }
+    return { kind: 'built', command: [node, '--expose-internals', builtBin, 'web'] }
   }
   const packageJson = path.join(harnessDir, 'package.json')
   if (exists(packageJson)) {
-    return { kind: 'source', command: [pnpm, '-C', harnessDir, 'dsh', 'web'] }
+    // Source launch: run bin.ts directly with tsx + the flag. `pnpm dsh web`
+    // cannot inject `--expose-internals`, which the harness's HMR service needs.
+    const srcBin = path.join(harnessDir, 'apps', 'cli', 'src', 'bin.ts')
+    return { kind: 'source', command: [node, '--expose-internals', '--import', 'tsx/esm', srcBin, 'web'] }
   }
   return { kind: 'system', command: [dsh, 'web'] }
+}
+
+/**
+ * The self-contained `dsh` CLI bundled into the packaged app (方案②).
+ *
+ * The packaging step runs `npm install --prefix build/extraResources/dsh
+ * @deepseek-ai/dsh`, and electron-builder copies that into the app's
+ * `Resources/extraResources/dsh`. The `node` argv0 below is a placeholder:
+ * dsh-host runs the CLI's real `bin.js` on Electron's own Node
+ * (`ELECTRON_RUN_AS_NODE=1`) — not the `.bin/dsh` shebang and not system node —
+ * so the packaged app needs nothing installed on the host machine.
+ *
+ * `process.resourcesPath` only points at the app bundle in a packaged app; in
+ * dev (and under plain node tests) it is absent or foreign, so this returns
+ * null and the harness-dir resolution below takes over.
+ * @param {(p: string) => boolean} exists
+ * @returns {{ kind: 'bundled', command: string[], cwd: string } | null}
+ */
+function bundledDshCommand(exists) {
+  const resources = process.resourcesPath
+  if (typeof resources !== 'string' || resources === '') return null
+  const dshRoot = path.join(resources, 'extraResources', 'dsh')
+  const bin = path.join(dshRoot, 'node_modules', '@deepseek-ai', 'dsh', 'lib', 'bin.js')
+  if (!exists(bin)) return null
+  return { kind: 'bundled', command: ['node', '--expose-internals', bin, 'web'], cwd: dshRoot }
 }
 
 /**
@@ -125,17 +153,20 @@ function loadConfig(options = {}) {
     throw new Error(`dsh-desktop: invalid port ${JSON.stringify(portRaw)} (expected an integer 0–65535)`)
   }
 
+  const bundled = bundledDshCommand(exists)
   const launch = Array.isArray(file.command) && file.command.length > 0
     ? { kind: 'custom', command: file.command.map(String) }
-    : resolveLaunch({ harnessDir, exists, node, pnpm, dsh })
+    : bundled ?? resolveLaunch({ harnessDir, exists, node, pnpm, dsh })
 
-  // The child must run in a real directory. In a packaged app, `root` lives
-  // inside `app.asar` (a file), which spawn rejects with ENOTDIR; fall back to
-  // the home directory instead. The harness does not depend on the cwd — its
-  // launch command is either `pnpm -C <harnessDir>` or an absolute bin path.
-  const cwd = exists(harnessDir) && !isInsideAsar(harnessDir)
-    ? harnessDir
-    : isInsideAsar(root) ? homeDir : root
+  // The child must run in a real directory. The bundled CLI runs in its own
+  // directory inside Resources (outside asar); otherwise use the harness dir,
+  // or fall back to home when `root` lives inside app.asar (which spawn
+  // rejects with ENOTDIR).
+  const cwd = launch.kind === 'bundled'
+    ? bundled.cwd
+    : exists(harnessDir) && !isInsideAsar(harnessDir)
+      ? harnessDir
+      : isInsideAsar(root) ? homeDir : root
 
   return {
     harnessDir,
@@ -148,4 +179,4 @@ function loadConfig(options = {}) {
   }
 }
 
-module.exports = { loadConfig, resolveLaunch, appRoot, defaultHarnessDir, configDir, isInsideAsar }
+module.exports = { loadConfig, resolveLaunch, bundledDshCommand, appRoot, defaultHarnessDir, configDir, isInsideAsar }

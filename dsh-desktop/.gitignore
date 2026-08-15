@@ -5,3 +5,4 @@ out/
 public/electron/
 *.log
 .DS_Store
+/build/extraResources/

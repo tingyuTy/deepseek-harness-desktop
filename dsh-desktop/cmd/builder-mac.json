@@ -10,6 +10,12 @@
     "package.json",
     "node_modules/**/*"
   ],
+  "extraResources": [
+    {
+      "from": "build/extraResources/",
+      "to": "extraResources"
+    }
+  ],
   "mac": {
     "icon": "build/icons/icon.icns",
     "target": ["zip"]
