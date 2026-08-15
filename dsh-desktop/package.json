@@ -1,0 +1,30 @@
+{
+  "name": "dsh-desktop",
+  "version": "0.1.0",
+  "description": "DeepSeek Harness desktop shell (electron-egg): launches `dsh web` as a child process and hosts it in a native window.",
+  "main": "./public/electron/main.js",
+  "author": "dsh-desktop contributors",
+  "license": "Apache-2.0",
+  "scripts": {
+    "dev": "ee-bin dev --serve=electron",
+    "start": "ee-bin start",
+    "build-electron": "ee-bin build --cmds=electron",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test",
+    "build-m": "ee-bin build --cmds=mac",
+    "build-m-arm64": "ee-bin build --cmds=mac_arm64",
+    "build-w": "ee-bin build --cmds=win",
+    "package:mac": "bash scripts/package-mac.sh",
+    "package:win": "scripts\\package-win.bat"
+  },
+  "dependencies": {
+    "ee-core": "^5.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.1",
+    "ee-bin": "^5.0.0",
+    "electron": "^39.8.10",
+    "electron-builder": "^26.3.5",
+    "typescript": "^5.9.3"
+  }
+}

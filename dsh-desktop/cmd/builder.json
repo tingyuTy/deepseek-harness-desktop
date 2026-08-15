@@ -1,0 +1,17 @@
+{
+  "productName": "DeepSeek Harness",
+  "appId": "com.deepseek.harness.desktop",
+  "directories": {
+    "output": "out"
+  },
+  "asar": true,
+  "files": [
+    "public",
+    "package.json",
+    "node_modules/**/*"
+  ],
+  "win": {
+    "icon": "build/icons/icon.ico",
+    "target": ["portable"]
+  }
+}

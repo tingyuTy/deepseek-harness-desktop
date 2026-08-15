@@ -1,0 +1,7 @@
+node_modules/
+out/
+# 只忽略根目录的旧构建产物；public/dist/index.html 是启动占位页，需提交
+/dist/
+public/electron/
+*.log
+.DS_Store
